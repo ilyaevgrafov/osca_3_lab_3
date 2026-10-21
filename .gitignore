@@ -1,0 +1,22 @@
+# IDE
+.vscode
+.idea
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Other
+inc/build/
+sample/
+drafts/
+draft.md
+notes.md
+
+# LaTeX build products
+report.pdf
+report.aux
+report.log
+report.out
+report.toc
+report.synctex.gz

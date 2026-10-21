@@ -1,0 +1,9 @@
+$ ps -L -p "$pid" -o pid,tid,nlwp
+    PID     TID NLWP
+   4164    4164    4
+   4164    4166    4
+   4164    4167    4
+   4164    4168    4
+
+$ kill -9 "$pid"
+[2]  + killed     ./inc/build/lab3 --threads 4 --rounds 100

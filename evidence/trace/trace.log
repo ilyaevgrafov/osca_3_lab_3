@@ -1,0 +1,19 @@
+3353  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7a1d6a1ffce8, parent_tid=0x7a1d6a1ff990, exit_signal=0, stack=0x7a1d699ff000, stack_size=0x7fff80, tls=0x7a1d6a1ff6c0} => {parent_tid=[3354]}, 88) = 3354
+3354  gettid()                          = 3354
+3353  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7a1d699fece8, parent_tid=0x7a1d699fe990, exit_signal=0, stack=0x7a1d691fe000, stack_size=0x7fff80, tls=0x7a1d699fe6c0} => {parent_tid=[3355]}, 88) = 3355
+3355  gettid()                          = 3355
+3353  clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0x7a1d691fdce8, parent_tid=0x7a1d691fd990, exit_signal=0, stack=0x7a1d689fd000, stack_size=0x7fff80, tls=0x7a1d691fd6c0} => {parent_tid=[3356]}, 88) = 3356
+3353  gettid()                          = 3353
+3356  gettid()                          = 3356
+3355  exit(0)                           = ?
+3355  +++ exited with 0 +++
+3353  futex(0x7a1d6a1ffce8, FUTEX_WAIT_BITSET|FUTEX_CLOCK_REALTIME, 1, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+3354  exit(0)                           = ?
+3353  <... futex resumed>)              = 0
+3354  +++ exited with 0 +++
+3353  futex(0x7a1d691fdce8, FUTEX_WAIT_BITSET|FUTEX_CLOCK_REALTIME, 2, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+3356  exit(0)                           = ?
+3353  <... futex resumed>)              = 0
+3356  +++ exited with 0 +++
+3353  exit_group(0)                     = ?
+3353  +++ exited with 0 +++

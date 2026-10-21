@@ -1,0 +1,176 @@
+\section{Краткое описание архитектуры решения}
+
+Программа реализована на языке C (стандарт C11) с использованием библиотеки POSIX Threads (pthread). Сборка выполняется компилятором GCC в среде Linux.
+
+Программа состоит из двух исходных файлов main.c и simulation.c, а также заголовочного файла simulation.h. Файл main.c отвечает за обработку аргументов командной строки, распределение вычислений между потоками, управление их жизненным циклом, измерение времени выполнения и вывод результатов. Файл simulation.c содержит реализацию метода Монте-Карло, включая генерацию случайных карт и проверку совпадения их значений. В simulation.h определена структура данных потока и объявлены общие функции.
+
+Количество экспериментов и максимальное число вычисляющих потоков задаются параметрами -{}-rounds и -{}-threads. Эксперименты распределяются между потоками настолько равномерно, насколько это возможно. Дополнительные потоки создаются с помощью pthread\_create(), при этом основной поток также участвует в вычислениях.
+
+Каждый поток изменяет только собственные данные, поэтому синхронизация доступа к результатам с помощью мьютексов или атомарных операций не требуется. Сбор результатов выполняется после завершения всех рабочих потоков. Ожидание завершения рабочих потоков осуществляется с помощью pthread\_join().
+
+После завершения всех потоков основной поток суммирует количество совпадений и вычисляет вероятность, полученную в результате экспериментов. Время выполнения измеряется с помощью clock\_gettime(). Для подтверждения многопоточного выполнения программа выводит идентификаторы процесса (PID) и потоков (TID).
+
+Для автоматизации исследования производительности разработан скрипт benchmark.py на языке Python. Скрипт выполняет серию запусков программы с различным количеством экспериментов (100 тыс., 1 млн, 10 млн и 100 млн) и потоков (1, 2, 4, 8, 16 и 32). Для каждой конфигурации выполняется пять повторных запусков. На основе полученных данных вычисляются медианное время выполнения, ускорение и эффективность параллельных вычислений. Результаты сохраняются в файлы results.csv и summary.csv для последующего анализа и построения графиков.
+
+\subsection{Схема взаимодействия компонентов}
+
+На рисунке 1 представлена схема взаимодействия компонентов программы.
+
+Основной поток обрабатывает параметры запуска, выделяет память и распределяет эксперименты между вычисляющими потоками. Затем с помощью pthread\_create() создаются дополнительные рабочие потоки, а основной поток самостоятельно выполняет свою часть вычислений. После завершения вычислений основной поток ожидает остальные потоки с помощью pthread\_join(), суммирует полученные результаты и вычисляет экспериментальную вероятность.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.64\textwidth,height=0.46\textheight,keepaspectratio]{01-architecture.png.png}
+\caption{Схема взаимодействия компонентов программы}
+\end{figure}
+
+\section{Листинг ключевых фрагментов кода}
+
+В этом разделе приведены только основные фрагменты кода. Некоторые проверки и вспомогательные строки опущены, чтобы было проще понять работу программы. Поэтому листинги могут немного отличаться от полного исходного кода.
+
+\subsection{Генерация равномерно распределенных случайных чисел}
+
+Для выбора случайных карт реализована функция cutted\_rand(), использующая rand\_r(). Чтобы устранить смещение вероятностей, вызванное операцией взятия остатка, применяется метод отбрасывания значений, не входящих в допустимый диапазон.
+
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
+static int cutted_rand(unsigned int *seed, unsigned int bound) {
+    const uint64_t range = (uint64_t)RAND_MAX + 1;
+    const uint64_t accepted = range - range % bound;
+    int rand_value;
+
+    do {
+        rand_value = rand_r(seed);
+    } while (!((uint64_t)rand_value < accepted));
+
+    return rand_value % bound;
+} 
+\end{Verbatim}
+
+\begin{center}
+\small Листинг 1 -{}-- Генерация равномерно распределенных случайных чисел
+\end{center}
+
+\subsection{Реализация эксперимента методом Монте-Карло}
+
+Функция run\_simulation() выполняет заданное количество экспериментов. В каждом эксперименте выбираются две разные карты из колоды, после чего сравниваются их достоинства. Количество совпадений сохраняется в структуре данных соответствующего потока.
+
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
+void *run_simulation(void *data) {
+    ThreadData *thread_data = (ThreadData *)data;
+    thread_data->tid = gettid();
+    uint64_t matches = 0;
+    unsigned int seed = thread_data->seed;
+
+    for (uint64_t i = 0; i < thread_data->rounds; ++i) {
+        unsigned int first = (unsigned int)cutted_rand(&seed, 52);
+
+        unsigned int second = (unsigned int)cutted_rand(&seed, 51);
+        if (second >= first) {
+            ++second;
+        }
+
+        if (first % 13 == second % 13) {
+            ++matches;
+        }
+    }
+
+    thread_data->matches = matches;
+
+    return NULL;
+}
+\end{Verbatim}
+
+\begin{center}
+\small Листинг 2 -{}-- Реализация эксперимента методом Монте-Карло
+\end{center}
+
+\subsection{Распределение экспериментов между потоками}
+
+Общее количество экспериментов распределяется между вычисляющими потоками максимально равномерно. Каждый поток получает отдельное начальное состояние генератора псевдослучайных чисел.
+
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
+const uint64_t each = rounds / thread_count;
+
+const uint64_t remainder = rounds % thread_count;
+
+for (size_t i = 0; i < thread_count; ++i) {
+    thread_data[i].rounds =
+        each + ((uint64_t)i < remainder ? 1 : 0);
+
+    thread_data[i].seed =
+        BASE_SEED + (unsigned int)i * SEED_STEP;
+}
+\end{Verbatim}
+
+\begin{center}
+\small Листинг 3 --- Распределение экспериментов между потоками
+\end{center}
+
+\subsection{Создание потоков и ожидание их завершения}
+
+Дополнительные вычисляющие потоки создаются с помощью pthread\_create(). Основной поток самостоятельно выполняет часть экспериментов, после чего ожидает завершения всех рабочих потоков с помощью pthread\_join(). Время выполнения измеряется монотонными часами.
+
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
+clock_gettime(CLOCK_MONOTONIC, &start);
+
+// Создание дополнительных потоков
+for (size_t i = 1; i < thread_count; ++i) {
+    int err = pthread_create(
+        &threads[i - 1],
+        NULL,
+        run_simulation,
+        &thread_data[i]
+    );
+
+    if (err != 0) {
+        fprintf(stderr, "pthread_create: %s\n", strerror(err));
+        return 1;
+    }
+}
+
+// Вычисления в основном потоке
+run_simulation(&thread_data[0]);
+
+// Ожидание дополнительных потоков
+join_threads_or_exit(threads, thread_count - 1);
+clock_gettime(CLOCK_MONOTONIC, &end);
+\end{Verbatim}
+
+\begin{center}
+\small Листинг 4 --- Создание потоков и ожидание их завершения
+\end{center}
+
+\subsection{Автоматизация измерений и расчет показателей производительности}
+
+Для исследования производительности используется скрипт benchmark.py, который выполняет пять повторных запусков каждой конфигурации. По полученным измерениям вычисляются медианное время, ускорение относительно однопоточного выполнения и эффективность использования потоков.
+
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
+ROUNDS = [100_000, 1_000_000, 10_000_000, 100_000_000]
+THREADS = [1, 2, 4, 8, 16, 32]
+REPEATS = 5
+
+for rounds in ROUNDS:
+    for repeat in range(1, REPEATS + 1):
+        for threads in THREADS:
+            seconds, matches, probability = run(rounds, threads)
+            times.setdefault((rounds, threads), []).append(seconds)
+            writer.writerow([rounds, threads, repeat,
+                             seconds, matches, probability])
+
+for rounds in ROUNDS:
+    baseline = statistics.median(times[rounds, 1])
+
+    for threads in THREADS:
+        median = statistics.median(times[rounds, threads])
+        speedup = baseline / median
+
+        writer.writerow([
+            rounds, threads, median,
+            speedup, 100 * speedup / threads
+        ])
+\end{Verbatim}
+
+\begin{center}
+\small Листинг 5 --- Автоматизация измерений и расчет показателей производительности
+\end{center}
+
